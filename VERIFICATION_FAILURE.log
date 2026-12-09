@@ -1,0 +1,18 @@
+=== Build verification FAILED — turn team_560c0469-de7a-454d-b87a-43973bfd4a8d_turn1 ===
+Reported 2026-12-09T23:56:31Z
+This file is committed by the commit step so the next
+turn can see what broke. Fix the checks below, then rebuild.
+
+
+> adaptive-edge-dashboard@1.0.0 test
+> vitest run
+
+
+ RUN  v1.6.1 /workspace/client
+
+include: **/*.{test,spec}.?(c|m)[jt]s?(x)
+exclude:  **/node_modules/**, **/dist/**, **/cypress/**, **/.{idea,git,cache,output,temp}/**, **/{karma,rollup,webpack,vite,vitest,jest,ava,babel,nyc,cypress,tsup,build,eslint,prettier}.config.*
+watch exclude:  **/node_modules/**, **/dist/**
+
+No test files found, exiting with code 1
+npm test failed (exit 1)
