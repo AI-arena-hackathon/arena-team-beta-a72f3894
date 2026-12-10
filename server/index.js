@@ -7,6 +7,18 @@ import initSqlJs from 'sql.js';
 import { readFileSync, writeFileSync, existsSync, mkdirSync } from 'fs';
 import { getLayout, getAllLayouts, SPEED_THRESHOLD } from './services/rules.js';
 import { analyzeFrame, getCurrentState, getStateHistory, setStateForTesting, resetState } from './services/driverState.js';
+import {
+  getRetentionPolicy,
+  getConsentTypes,
+  getDefaultConsent,
+  getDisclaimers,
+  getConsent,
+  setConsent,
+  hasConsent,
+  requireConsent,
+  purgeExpiredData,
+  getComplianceInfo,
+} from './services/compliance.js';
 
 const __dirname = resolve(fileURLToPath(import.meta.url), '..');
 const app = express();
@@ -98,6 +110,52 @@ app.get('/health', (req, res) => {
   res.json({ status: 'ok', timestamp: new Date().toISOString() });
 });
 
+app.get('/api/compliance/info', (req, res) => {
+  res.json(getComplianceInfo());
+});
+
+app.get('/api/compliance/retention', (req, res) => {
+  res.json(getRetentionPolicy());
+});
+
+app.get('/api/compliance/disclaimers', (req, res) => {
+  res.json(getDisclaimers());
+});
+
+app.get('/api/compliance/consent/types', (req, res) => {
+  res.json({ types: getConsentTypes(), defaults: getDefaultConsent() });
+});
+
+app.get('/api/compliance/consent/:driverId', (req, res) => {
+  const { driverId } = req.params;
+  res.json({ driverId, consent: getConsent(driverId) });
+});
+
+app.post('/api/compliance/consent/:driverId', (req, res) => {
+  const { driverId } = req.params;
+  const { consent } = req.body;
+  if (!consent || typeof consent !== 'object') {
+    return res.status(400).json({ error: 'Consent object required' });
+  }
+  const updated = setConsent(driverId, consent);
+  res.json({ driverId, consent: updated });
+});
+
+app.post('/api/compliance/purge', async (req, res) => {
+  const { sessionId } = req.body;
+  const targetSessionId = sessionId || currentSessionId;
+  if (!targetSessionId) {
+    return res.status(400).json({ error: 'No active session' });
+  }
+  try {
+    const results = await purgeExpiredData(db, targetSessionId);
+    saveDatabase();
+    res.json({ success: true, purged: results });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
 app.get('/api/layouts', (req, res) => {
   res.json({ layouts: getAllLayouts(), speedThreshold: SPEED_THRESHOLD });
 });
@@ -128,9 +186,15 @@ app.get('/api/state', (req, res) => {
 });
 
 app.post('/api/state/analyze', (req, res) => {
-  const { frame } = req.body;
+  const { frame, driverId = 'driver-001' } = req.body;
   if (!frame) {
     return res.status(400).json({ error: 'Frame data required' });
+  }
+  
+  try {
+    requireConsent(driverId, 'biometric_processing');
+  } catch (err) {
+    return res.status(403).json({ error: err.message, code: err.code, consentType: err.consentType });
   }
   
   const result = analyzeFrame(frame);
@@ -191,6 +255,8 @@ async function startServer() {
   });
 }
 
-startServer().catch(console.error);
+if (import.meta.url === `file://${process.argv[1]}`) {
+  startServer().catch(console.error);
+}
 
-export { app };
+export { app, startServer, initDatabase, initSession, saveDatabase };
