@@ -1,6 +1,7 @@
 import express from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
+import rateLimit, { ipKeyGenerator } from 'express-rate-limit';
 import { resolve } from 'path';
 import { fileURLToPath } from 'url';
 import initSqlJs from 'sql.js';
@@ -23,6 +24,28 @@ import {
 const __dirname = resolve(fileURLToPath(import.meta.url), '..');
 const app = express();
 const PORT = process.env.PORT || 3000;
+
+const isTestEnv = process.env.NODE_ENV === 'test';
+
+const complianceRateLimit = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: isTestEnv ? 1000 : 30,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: 'Too many requests to compliance endpoints, please try again later' },
+  keyGenerator: ipKeyGenerator,
+  skip: () => isTestEnv,
+});
+
+const consentRateLimit = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: isTestEnv ? 1000 : 10,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: 'Too many consent modification requests, please try again later' },
+  keyGenerator: ipKeyGenerator,
+  skip: () => isTestEnv,
+});
 
 const dataDir = resolve(process.cwd(), 'data');
 if (!existsSync(dataDir)) {
@@ -110,6 +133,8 @@ app.get('/health', (req, res) => {
   res.json({ status: 'ok', timestamp: new Date().toISOString() });
 });
 
+app.use('/api/compliance', complianceRateLimit);
+
 app.get('/api/compliance/info', (req, res) => {
   res.json(getComplianceInfo());
 });
@@ -131,7 +156,7 @@ app.get('/api/compliance/consent/:driverId', (req, res) => {
   res.json({ driverId, consent: getConsent(driverId) });
 });
 
-app.post('/api/compliance/consent/:driverId', (req, res) => {
+app.post('/api/compliance/consent/:driverId', consentRateLimit, (req, res) => {
   const { driverId } = req.params;
   const { consent } = req.body;
   if (!consent || typeof consent !== 'object') {
@@ -141,7 +166,7 @@ app.post('/api/compliance/consent/:driverId', (req, res) => {
   res.json({ driverId, consent: updated });
 });
 
-app.post('/api/compliance/purge', async (req, res) => {
+app.post('/api/compliance/purge', complianceRateLimit, async (req, res) => {
   const { sessionId } = req.body;
   const targetSessionId = sessionId || currentSessionId;
   if (!targetSessionId) {

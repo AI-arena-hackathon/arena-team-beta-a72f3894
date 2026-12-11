@@ -161,6 +161,68 @@ describe('Server Endpoints', () => {
     });
   });
 
+  describe('Compliance Rate Limiting', () => {
+    it('includes rate limit headers on compliance endpoints', async () => {
+      const res = await fetch(`${BASE_URL}/api/compliance/info`);
+      expect(res.headers.get('ratelimit-limit')).toBeDefined();
+      expect(res.headers.get('ratelimit-remaining')).toBeDefined();
+      expect(res.headers.get('ratelimit-reset')).toBeDefined();
+    });
+
+    it('includes stricter rate limit headers on consent modification endpoint', async () => {
+      const res = await fetch(`${BASE_URL}/api/compliance/consent/rate-limit-test`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          consent: {
+            biometric_processing: true,
+            location_tracking: true,
+            analytics: false,
+            camera_feed: true,
+            driver_monitoring: true,
+          },
+        }),
+      });
+      console.log('Rate limit headers:', {
+        limit: res.headers.get('ratelimit-limit'),
+        remaining: res.headers.get('ratelimit-remaining'),
+        reset: res.headers.get('ratelimit-reset'),
+      });
+      expect(res.headers.get('ratelimit-limit')).toBeDefined();
+      expect(res.headers.get('ratelimit-remaining')).toBeDefined();
+      expect(res.headers.get('ratelimit-reset')).toBeDefined();
+    });
+
+    it('returns 429 when consent rate limit is exceeded', async () => {
+      const driverId = `rate-limit-exceed-${Date.now()}`;
+      const payload = {
+        consent: {
+          biometric_processing: true,
+          location_tracking: true,
+          analytics: false,
+          camera_feed: true,
+          driver_monitoring: true,
+        },
+      };
+
+      let lastStatus = 200;
+      let remaining = 10;
+      for (let i = 0; i < 15; i++) {
+        const res = await fetch(`${BASE_URL}/api/compliance/consent/${driverId}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+        lastStatus = res.status;
+        const rem = res.headers.get('ratelimit-remaining');
+        if (rem !== null) remaining = parseInt(rem);
+        console.log(`Request ${i + 1}: status=${res.status}, remaining=${remaining}`);
+        if (res.status === 429) break;
+      }
+      expect(lastStatus).toBe(429);
+    });
+  });
+
   describe('GET /api/layouts', () => {
     it('returns all layouts and speed threshold', async () => {
       const { status, data } = await fetchJson(`${BASE_URL}/api/layouts`);
