@@ -29,10 +29,9 @@ you're actively working on in In Progress, add follow-ups to Todo.
   - [x] Layout engine tests (11 tests)
   - [x] Compliance service unit tests (15 tests)
   - [x] Server integration tests (14 tests)
+- [x] Make README.md reproduce how to run the project (commands + env vars, per .env.example)
 
 ## In Progress
-
-- [ ] Make README.md reproduce how to run the project (commands + env vars, per .env.example)
 
 ## Todo
 
