@@ -27,24 +27,26 @@ const PORT = process.env.PORT || 3000;
 
 const isTestEnv = process.env.NODE_ENV === 'test';
 
+function complianceKeyGenerator(req) {
+  return ipKeyGenerator(req) + ':' + (req.params.driverId || 'global');
+}
+
 const complianceRateLimit = rateLimit({
   windowMs: 15 * 60 * 1000,
-  max: isTestEnv ? 1000 : 30,
+  max: isTestEnv ? 100 : 30,
   standardHeaders: true,
   legacyHeaders: false,
   message: { error: 'Too many requests to compliance endpoints, please try again later' },
-  keyGenerator: ipKeyGenerator,
-  skip: () => isTestEnv,
+  keyGenerator: complianceKeyGenerator,
 });
 
 const consentRateLimit = rateLimit({
   windowMs: 15 * 60 * 1000,
-  max: isTestEnv ? 1000 : 10,
+  max: isTestEnv ? 10 : 10,
   standardHeaders: true,
   legacyHeaders: false,
   message: { error: 'Too many consent modification requests, please try again later' },
-  keyGenerator: ipKeyGenerator,
-  skip: () => isTestEnv,
+  keyGenerator: complianceKeyGenerator,
 });
 
 const dataDir = resolve(process.cwd(), 'data');

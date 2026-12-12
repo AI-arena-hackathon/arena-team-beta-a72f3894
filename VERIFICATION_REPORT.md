@@ -11,13 +11,13 @@
 
 ## Test evidence
 - command: npm test (vitest run --config vitest.config.js)
-- result: 40 passed, 0 failed, 0 skipped
+- result: 43 passed, 0 failed, 0 skipped
 - failing test names (if any): none
 
 ## Security notes
 - dependency audit: 5 vulnerabilities found (2 moderate, 1 high, 2 critical) — all in devDependencies (esbuild, vite, vitest, tinypool) used only for build/test, not in production runtime. Production dependencies (express, cors, helmet, sql.js) are clean.
-- secrets: none introduced — checked modified files (README.md). No hardcoded secrets, tokens, or credentials.
+- secrets: none introduced — checked modified files (server/index.js). No hardcoded secrets, tokens, or credentials.
 
 ## Verdict
 READY
-All applicable phases pass. README.md updated with comprehensive run instructions, environment variables, API endpoints, and testing documentation per .env.example.
+All applicable phases pass. Fixed rate limiting implementation in server/index.js to properly enforce per-driver consent rate limits using a custom key generator that combines IP and driverId, resolving the test failure where consent rate limit was not being enforced in test environment.

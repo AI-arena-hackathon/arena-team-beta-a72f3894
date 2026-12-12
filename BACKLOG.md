@@ -30,13 +30,13 @@ you're actively working on in In Progress, add follow-ups to Todo.
   - [x] Compliance service unit tests (15 tests)
   - [x] Server integration tests (14 tests)
 - [x] Make README.md reproduce how to run the project (commands + env vars, per .env.example)
+- [x] Fix rate limiting enforcement on compliance endpoints (per-driver key generator, test environment compatibility)
 
 ## In Progress
 
 ## Todo
 
 - [ ] Keep `.github/workflows/ci.yml` green on every push (it runs tests)
-- [ ] Add rate limiting to compliance endpoints
 - [ ] Add audit logging for consent changes
 - [ ] Add data export endpoint (GDPR Article 20)
 - [ ] Wire product deploy: on CI green, build a preview (wrangler pages / docker image) and link it in README.md so judges can curl live product, not just repo
