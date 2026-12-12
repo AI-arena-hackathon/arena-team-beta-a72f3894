@@ -19,6 +19,7 @@ import {
   requireConsent,
   purgeExpiredData,
   getComplianceInfo,
+  getAuditLog,
 } from './services/compliance.js';
 
 const __dirname = resolve(fileURLToPath(import.meta.url), '..');

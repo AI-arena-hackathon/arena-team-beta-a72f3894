@@ -47,6 +47,35 @@ const DISCLAIMERS = {
 };
 
 let consentStore = new Map();
+let auditLogStore = new Map();
+
+function logConsentChange(driverId, changes, previousConsent) {
+  const entry = {
+    driverId,
+    timestamp: new Date().toISOString(),
+    changes,
+    previousConsent: { ...previousConsent },
+    newConsent: { ...changes },
+  };
+  
+  if (!auditLogStore.has(driverId)) {
+    auditLogStore.set(driverId, []);
+  }
+  auditLogStore.get(driverId).push(entry);
+  
+  if (auditLogStore.get(driverId).length > 1000) {
+    auditLogStore.get(driverId).shift();
+  }
+}
+
+export function getAuditLog(driverId, limit = 50) {
+  const logs = auditLogStore.get(driverId) || [];
+  return logs.slice(-limit);
+}
+
+export function clearAuditLog(driverId) {
+  auditLogStore.delete(driverId);
+}
 
 export function getRetentionPolicy() {
   return { ...RETENTION_DAYS };
@@ -76,13 +105,24 @@ function coerceToBoolean(value) {
 }
 
 export function setConsent(driverId, consent) {
+  const previousConsent = getConsent(driverId);
   const validated = {};
+  const changes = {};
   for (const type of CONSENT_TYPES) {
-    validated[type] = coerceToBoolean(consent[type]);
+    const newValue = coerceToBoolean(consent[type]);
+    validated[type] = newValue;
+    if (previousConsent[type] !== newValue) {
+      changes[type] = { from: previousConsent[type], to: newValue };
+    }
   }
   validated.updatedAt = new Date().toISOString();
   validated.version = '1.0';
   consentStore.set(driverId, validated);
+  
+  if (Object.keys(changes).length > 0) {
+    logConsentChange(driverId, changes, previousConsent);
+  }
+  
   return validated;
 }
 
