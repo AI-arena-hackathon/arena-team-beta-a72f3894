@@ -31,15 +31,16 @@ you're actively working on in In Progress, add follow-ups to Todo.
   - [x] Server integration tests (14 tests)
 - [x] Make README.md reproduce how to run the project (commands + env vars, per .env.example)
 - [x] Fix rate limiting enforcement on compliance endpoints (per-driver key generator, test environment compatibility)
+- [x] Add audit logging for consent changes (GET /api/compliance/audit/:driverId)
+- [x] Add data export endpoint (GDPR Article 20) (GET /api/compliance/export/:driverId)
+- [x] Add comprehensive audit log unit tests (8 tests) and integration tests (5 tests)
 
 ## In Progress
 
 ## Todo
 
 - [ ] Keep `.github/workflows/ci.yml` green on every push (it runs tests)
-- [ ] Add audit logging for consent changes
-- [ ] Add data export endpoint (GDPR Article 20)
 - [ ] Wire product deploy: on CI green, build a preview (wrangler pages / docker image) and link it in README.md so judges can curl live product, not just repo
 - [ ] Add UI for consent management in dashboard
 
-(End of file - total 49 lines)
+(End of file - total 51 lines)

@@ -9,6 +9,8 @@ import {
   hasConsent,
   requireConsent,
   getComplianceInfo,
+  getAuditLog,
+  clearAuditLog,
 } from '../server/services/compliance.js';
 
 describe('Compliance Service (compliance.js)', () => {
@@ -174,6 +176,189 @@ describe('Compliance Service (compliance.js)', () => {
       expect(info).toHaveProperty('dataProcessor');
       expect(info).toHaveProperty('legalBasis');
       expect(info).toHaveProperty('jurisdiction');
+    });
+  });
+
+  describe('Audit Log', () => {
+    it('returns empty array for driver with no audit entries', () => {
+      const driverId = 'audit-empty-' + Date.now();
+      const logs = getAuditLog(driverId);
+      expect(logs).toEqual([]);
+    });
+
+    it('logs consent changes when setConsent is called', () => {
+      const driverId = 'audit-change-' + Date.now();
+      clearAuditLog(driverId);
+      
+      setConsent(driverId, {
+        biometric_processing: false,
+        location_tracking: true,
+        analytics: false,
+        camera_feed: true,
+        driver_monitoring: true,
+      });
+      
+      setConsent(driverId, {
+        biometric_processing: true,
+        location_tracking: true,
+        analytics: false,
+        camera_feed: true,
+        driver_monitoring: true,
+      });
+
+      const logs = getAuditLog(driverId);
+      expect(logs.length).toBe(1);
+      expect(logs[0].driverId).toBe(driverId);
+      expect(logs[0].changes).toHaveProperty('biometric_processing');
+      expect(logs[0].changes.biometric_processing).toEqual({ from: false, to: true });
+      expect(logs[0].previousConsent.biometric_processing).toBe(false);
+      expect(logs[0].newConsent.biometric_processing).toEqual({ from: false, to: true });
+      expect(logs[0].timestamp).toBeDefined();
+    });
+
+    it('logs multiple consent changes separately', () => {
+      const driverId = 'audit-multi-' + Date.now();
+      clearAuditLog(driverId);
+      
+      setConsent(driverId, {
+        biometric_processing: false,
+        location_tracking: true,
+        analytics: false,
+        camera_feed: true,
+        driver_monitoring: true,
+      });
+      
+      setConsent(driverId, {
+        biometric_processing: true,
+        location_tracking: true,
+        analytics: false,
+        camera_feed: true,
+        driver_monitoring: true,
+      });
+      setConsent(driverId, {
+        biometric_processing: true,
+        location_tracking: true,
+        analytics: true,
+        camera_feed: true,
+        driver_monitoring: true,
+      });
+      setConsent(driverId, {
+        biometric_processing: true,
+        location_tracking: true,
+        analytics: true,
+        camera_feed: false,
+        driver_monitoring: true,
+      });
+
+      const logs = getAuditLog(driverId);
+      expect(logs.length).toBe(3);
+      expect(logs[0].changes).toHaveProperty('biometric_processing');
+      expect(logs[1].changes).toHaveProperty('analytics');
+      expect(logs[2].changes).toHaveProperty('camera_feed');
+    });
+
+    it('does not log when consent values are unchanged', () => {
+      const driverId = 'audit-unchanged-' + Date.now();
+      clearAuditLog(driverId);
+      
+      setConsent(driverId, { biometric_processing: false });
+      const logsBefore = getAuditLog(driverId).length;
+      
+      setConsent(driverId, { biometric_processing: false });
+      const logsAfter = getAuditLog(driverId).length;
+
+      expect(logsAfter).toBe(logsBefore);
+    });
+
+    it('respects limit parameter', () => {
+      const driverId = 'audit-limit-' + Date.now();
+      clearAuditLog(driverId);
+      
+      setConsent(driverId, {
+        biometric_processing: false,
+        location_tracking: true,
+        analytics: false,
+        camera_feed: true,
+        driver_monitoring: true,
+      });
+      
+      for (let i = 0; i < 10; i++) {
+        setConsent(driverId, { 
+          biometric_processing: i % 2 === 0,
+          location_tracking: true,
+          analytics: false,
+          camera_feed: true,
+          driver_monitoring: true,
+        });
+      }
+
+      const logs = getAuditLog(driverId, 3);
+      expect(logs.length).toBe(3);
+    });
+
+    it('returns logs in chronological order', () => {
+      const driverId = 'audit-chrono-' + Date.now();
+      clearAuditLog(driverId);
+      
+      setConsent(driverId, {
+        biometric_processing: false,
+        location_tracking: true,
+        analytics: false,
+        camera_feed: true,
+        driver_monitoring: true,
+      });
+      
+      setConsent(driverId, {
+        biometric_processing: true,
+        location_tracking: true,
+        analytics: false,
+        camera_feed: true,
+        driver_monitoring: true,
+      });
+      setConsent(driverId, {
+        biometric_processing: true,
+        location_tracking: true,
+        analytics: true,
+        camera_feed: true,
+        driver_monitoring: true,
+      });
+      setConsent(driverId, {
+        biometric_processing: true,
+        location_tracking: true,
+        analytics: true,
+        camera_feed: false,
+        driver_monitoring: true,
+      });
+
+      const logs = getAuditLog(driverId);
+      expect(new Date(logs[0].timestamp) <= new Date(logs[1].timestamp)).toBe(true);
+      expect(new Date(logs[1].timestamp) <= new Date(logs[2].timestamp)).toBe(true);
+    });
+
+    it('clearAuditLog removes all entries for a driver', () => {
+      const driverId = 'audit-clear-' + Date.now();
+      clearAuditLog(driverId);
+      
+      setConsent(driverId, { biometric_processing: true });
+      expect(getAuditLog(driverId).length).toBe(1);
+
+      clearAuditLog(driverId);
+      expect(getAuditLog(driverId)).toEqual([]);
+    });
+
+    it('audit logs are isolated per driver', () => {
+      const driverA = 'driver-a-audit-' + Date.now();
+      const driverB = 'driver-b-audit-' + Date.now();
+      clearAuditLog(driverA);
+      clearAuditLog(driverB);
+
+      setConsent(driverA, { biometric_processing: true });
+      setConsent(driverB, { analytics: true });
+
+      expect(getAuditLog(driverA).length).toBe(1);
+      expect(getAuditLog(driverB).length).toBe(1);
+      expect(getAuditLog(driverA)[0].driverId).toBe(driverA);
+      expect(getAuditLog(driverB)[0].driverId).toBe(driverB);
     });
   });
 });

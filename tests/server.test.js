@@ -161,6 +161,113 @@ describe('Server Endpoints', () => {
     });
   });
 
+  describe('GET /api/compliance/audit/:driverId', () => {
+    it('returns empty audit log for unknown driver', async () => {
+      const { status, data } = await fetchJson(`${BASE_URL}/api/compliance/audit/unknown-audit-driver`);
+      expect(status).toBe(200);
+      expect(data.driverId).toBe('unknown-audit-driver');
+      expect(data.auditLog).toBeInstanceOf(Array);
+      expect(data.auditLog.length).toBe(0);
+    });
+
+    it('returns audit log entries after consent changes', async () => {
+      const driverId = `audit-test-${Date.now()}`;
+      
+      await fetchJson(`${BASE_URL}/api/compliance/consent/${driverId}`, {
+        method: 'POST',
+        body: JSON.stringify({
+          consent: {
+            biometric_processing: true,
+            location_tracking: true,
+            analytics: false,
+            camera_feed: true,
+            driver_monitoring: true,
+          },
+        }),
+      });
+
+      const { status, data } = await fetchJson(`${BASE_URL}/api/compliance/audit/${driverId}`);
+      expect(status).toBe(200);
+      expect(data.driverId).toBe(driverId);
+      expect(data.auditLog).toBeInstanceOf(Array);
+      expect(data.auditLog.length).toBeGreaterThan(0);
+      
+      const entry = data.auditLog[0];
+      expect(entry).toHaveProperty('driverId', driverId);
+      expect(entry).toHaveProperty('timestamp');
+      expect(entry).toHaveProperty('changes');
+      expect(entry).toHaveProperty('previousConsent');
+      expect(entry).toHaveProperty('newConsent');
+      expect(entry.changes).toHaveProperty('biometric_processing');
+      expect(entry.changes.biometric_processing).toEqual({ from: false, to: true });
+    });
+
+    it('respects limit parameter', async () => {
+      const driverId = `audit-limit-test-${Date.now()}`;
+      
+      for (let i = 0; i < 5; i++) {
+        await fetchJson(`${BASE_URL}/api/compliance/consent/${driverId}`, {
+          method: 'POST',
+          body: JSON.stringify({
+            consent: {
+              biometric_processing: i % 2 === 0,
+              location_tracking: true,
+              analytics: false,
+              camera_feed: true,
+              driver_monitoring: true,
+            },
+          }),
+        });
+      }
+
+      const { status, data } = await fetchJson(`${BASE_URL}/api/compliance/audit/${driverId}?limit=3`);
+      expect(status).toBe(200);
+      expect(data.auditLog.length).toBeLessThanOrEqual(3);
+    });
+  });
+
+  describe('GET /api/compliance/export/:driverId', () => {
+    it('returns complete data export for driver', async () => {
+      const driverId = `export-test-${Date.now()}`;
+      
+      await fetchJson(`${BASE_URL}/api/compliance/consent/${driverId}`, {
+        method: 'POST',
+        body: JSON.stringify({
+          consent: {
+            biometric_processing: true,
+            location_tracking: true,
+            analytics: true,
+            camera_feed: true,
+            driver_monitoring: true,
+          },
+        }),
+      });
+
+      const { status, data } = await fetchJson(`${BASE_URL}/api/compliance/export/${driverId}`);
+      expect(status).toBe(200);
+      expect(data).toHaveProperty('driverId', driverId);
+      expect(data).toHaveProperty('exportedAt');
+      expect(data).toHaveProperty('consent');
+      expect(data).toHaveProperty('auditLog');
+      expect(data).toHaveProperty('retentionPolicy');
+      expect(data).toHaveProperty('disclaimers');
+      expect(data.consent.biometric_processing).toBe(true);
+      expect(data.consent.analytics).toBe(true);
+    });
+
+    it('includes all consent types in export', async () => {
+      const driverId = `export-full-${Date.now()}`;
+      const { status, data } = await fetchJson(`${BASE_URL}/api/compliance/export/${driverId}`);
+      
+      expect(status).toBe(200);
+      expect(data.consent).toHaveProperty('biometric_processing');
+      expect(data.consent).toHaveProperty('location_tracking');
+      expect(data.consent).toHaveProperty('analytics');
+      expect(data.consent).toHaveProperty('camera_feed');
+      expect(data.consent).toHaveProperty('driver_monitoring');
+    });
+  });
+
   describe('Compliance Rate Limiting', () => {
     it('includes rate limit headers on compliance endpoints', async () => {
       const res = await fetch(`${BASE_URL}/api/compliance/info`);

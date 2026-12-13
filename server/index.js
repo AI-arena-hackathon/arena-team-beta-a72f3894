@@ -20,6 +20,7 @@ import {
   purgeExpiredData,
   getComplianceInfo,
   getAuditLog,
+  getComplianceInfo as getComplianceInfoService,
 } from './services/compliance.js';
 
 const __dirname = resolve(fileURLToPath(import.meta.url), '..');
@@ -182,6 +183,28 @@ app.post('/api/compliance/purge', complianceRateLimit, async (req, res) => {
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
+});
+
+app.get('/api/compliance/audit/:driverId', (req, res) => {
+  const { driverId } = req.params;
+  const limit = parseInt(req.query.limit) || 50;
+  const auditLog = getAuditLog(driverId, limit);
+  res.json({ driverId, auditLog });
+});
+
+app.get('/api/compliance/export/:driverId', (req, res) => {
+  const { driverId } = req.params;
+  const consent = getConsent(driverId);
+  const auditLog = getAuditLog(driverId, 1000);
+  const exportData = {
+    driverId,
+    exportedAt: new Date().toISOString(),
+    consent,
+    auditLog,
+    retentionPolicy: getRetentionPolicy(),
+    disclaimers: getDisclaimers(),
+  };
+  res.json(exportData);
 });
 
 app.get('/api/layouts', (req, res) => {
