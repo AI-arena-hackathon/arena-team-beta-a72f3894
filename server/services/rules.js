@@ -1,6 +1,8 @@
 const SPEED_THRESHOLD = 60;
+const CONFIDENCE_THRESHOLD_HIGH = 0.85;
+const CONFIDENCE_THRESHOLD_LOW = 0.65;
 
-const LAYOUTS = {
+const BASE_LAYOUTS = {
   attentive_low: {
     widgets: [
       { id: 'speed', type: 'speedometer', position: { x: 0, y: 0, w: 4, h: 4 }, visible: true, priority: 1 },
@@ -70,14 +72,62 @@ const LAYOUTS = {
   }
 };
 
-export function getLayout(driverState, vehicleSpeed) {
+function applyConfidenceAdaptation(layout, confidence) {
+  const adapted = JSON.parse(JSON.stringify(layout));
+  
+  if (confidence >= CONFIDENCE_THRESHOLD_HIGH) {
+    adapted.confidenceLevel = 'high';
+    adapted.widgets.forEach(w => {
+      if (w.emphasis === 'high') w.emphasis = 'confirmed';
+      if (w.emphasis === 'critical') w.emphasis = 'confirmed_critical';
+    });
+  } else if (confidence <= CONFIDENCE_THRESHOLD_LOW) {
+    adapted.confidenceLevel = 'low';
+    adapted.widgets.forEach(w => {
+      if (w.emphasis === 'confirmed') w.emphasis = 'high';
+      if (w.emphasis === 'confirmed_critical') w.emphasis = 'critical';
+      if (!w.emphasis && (w.id === 'alerts' || w.id === 'camera')) {
+        w.emphasis = 'uncertain';
+      }
+    });
+    adapted.widgets.push({
+      id: 'confidence_warning',
+      type: 'confidence_indicator',
+      position: { x: 0, y: 0, w: 4, h: 2 },
+      visible: true,
+      priority: 0,
+      emphasis: 'low',
+      confidence
+    });
+  } else {
+    adapted.confidenceLevel = 'medium';
+  }
+  
+  return adapted;
+}
+
+export function getLayout(driverState, vehicleSpeed, confidence = 0.75) {
   const speedBand = vehicleSpeed >= SPEED_THRESHOLD ? 'high' : 'low';
   const key = `${driverState}_${speedBand}`;
-  return LAYOUTS[key] || LAYOUTS.attentive_low;
+  const baseLayout = BASE_LAYOUTS[key] || BASE_LAYOUTS.attentive_low;
+  return applyConfidenceAdaptation(baseLayout, confidence);
+}
+
+export function getBaseLayout(driverState, vehicleSpeed) {
+  const speedBand = vehicleSpeed >= SPEED_THRESHOLD ? 'high' : 'low';
+  const key = `${driverState}_${speedBand}`;
+  return BASE_LAYOUTS[key] || BASE_LAYOUTS.attentive_low;
 }
 
 export function getAllLayouts() {
-  return Object.keys(LAYOUTS);
+  return Object.keys(BASE_LAYOUTS);
+}
+
+export function getConfidenceThresholds() {
+  return {
+    high: CONFIDENCE_THRESHOLD_HIGH,
+    low: CONFIDENCE_THRESHOLD_LOW
+  };
 }
 
 export { SPEED_THRESHOLD };

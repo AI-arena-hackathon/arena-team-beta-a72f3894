@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { getLayout, getAllLayouts, SPEED_THRESHOLD } from '../server/services/rules.js';
+import { getLayout, getBaseLayout, getAllLayouts, SPEED_THRESHOLD, getConfidenceThresholds } from '../server/services/rules.js';
 
 describe('Layout Engine (rules.js)', () => {
   describe('getLayout', () => {
@@ -75,6 +75,84 @@ describe('Layout Engine (rules.js)', () => {
       expect(attentiveAlerts).toBeDefined();
       expect(distractedAlerts.emphasis).toBe('high');
       expect(handsOffAlerts.emphasis).toBe('critical');
+    });
+  });
+
+  describe('Confidence-weighted adaptation', () => {
+    it('adds confidenceLevel high for high confidence', () => {
+      const layout = getLayout('distracted', 30, 0.9);
+      expect(layout.confidenceLevel).toBe('high');
+    });
+
+    it('adds confidenceLevel low for low confidence', () => {
+      const layout = getLayout('distracted', 30, 0.5);
+      expect(layout.confidenceLevel).toBe('low');
+    });
+
+    it('adds confidenceLevel medium for medium confidence', () => {
+      const layout = getLayout('distracted', 30, 0.75);
+      expect(layout.confidenceLevel).toBe('medium');
+    });
+
+    it('upgrades emphasis to confirmed for high confidence distracted state', () => {
+      const layout = getLayout('distracted', 30, 0.9);
+      const alerts = layout.widgets.find(w => w.id === 'alerts');
+      const camera = layout.widgets.find(w => w.id === 'camera');
+      expect(alerts.emphasis).toBe('confirmed');
+      expect(camera.emphasis).toBe('confirmed');
+    });
+
+    it('upgrades emphasis to confirmed_critical for high confidence hands-off state', () => {
+      const layout = getLayout('hands-off', 80, 0.9);
+      const alerts = layout.widgets.find(w => w.id === 'alerts');
+      const camera = layout.widgets.find(w => w.id === 'camera');
+      const autonomy = layout.widgets.find(w => w.id === 'autonomy');
+      expect(alerts.emphasis).toBe('confirmed_critical');
+      expect(camera.emphasis).toBe('confirmed_critical');
+      expect(autonomy.emphasis).toBe('confirmed_critical');
+    });
+
+    it('downgrades emphasis for low confidence', () => {
+      const layout = getLayout('distracted', 30, 0.5);
+      const alerts = layout.widgets.find(w => w.id === 'alerts');
+      const camera = layout.widgets.find(w => w.id === 'camera');
+      expect(alerts.emphasis).toBe('high');
+      expect(camera.emphasis).toBe('high');
+    });
+
+    it('adds confidence_warning widget for low confidence', () => {
+      const layout = getLayout('distracted', 30, 0.5);
+      const warning = layout.widgets.find(w => w.id === 'confidence_warning');
+      expect(warning).toBeDefined();
+      expect(warning.type).toBe('confidence_indicator');
+      expect(warning.confidence).toBe(0.5);
+    });
+
+    it('does not add confidence_warning for high confidence', () => {
+      const layout = getLayout('distracted', 30, 0.9);
+      const warning = layout.widgets.find(w => w.id === 'confidence_warning');
+      expect(warning).toBeUndefined();
+    });
+
+    it('returns confidence thresholds', () => {
+      const thresholds = getConfidenceThresholds();
+      expect(thresholds.high).toBe(0.85);
+      expect(thresholds.low).toBe(0.65);
+    });
+  });
+
+  describe('getBaseLayout', () => {
+    it('returns base layout without confidence adaptation', () => {
+      const layout = getBaseLayout('distracted', 30);
+      expect(layout.confidenceLevel).toBeUndefined();
+      const warning = layout.widgets.find(w => w.id === 'confidence_warning');
+      expect(warning).toBeUndefined();
+    });
+
+    it('returns same base widgets as getLayout without confidence', () => {
+      const baseLayout = getBaseLayout('distracted', 30);
+      const adaptedLayout = getLayout('distracted', 30, 0.75);
+      expect(baseLayout.widgets.length).toBe(adaptedLayout.widgets.length);
     });
   });
 

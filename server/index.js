@@ -214,7 +214,7 @@ app.get('/api/layouts', (req, res) => {
 app.get('/api/state', (req, res) => {
   const vehicleSpeed = parseFloat(req.query.speed) || 0;
   const driverState = getCurrentState();
-  const layout = getLayout(driverState.state, vehicleSpeed);
+  const layout = getLayout(driverState.state, vehicleSpeed, driverState.confidence);
   
   if (currentSessionId) {
     const stmt = db.prepare('INSERT INTO driver_states (session_id, state, confidence, vehicle_speed) VALUES (?, ?, ?, ?)');
